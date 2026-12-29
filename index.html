@@ -1912,6 +1912,154 @@ var fxDet0=fxDetailedReport;fxDetailedReport=function(){var h=fxDet0(),rows=flAl
 var renderBeforeFlex=render;render=function(){if(S.view==='flex'&&!S.q){ensureP();var mods=S.plan.set.mods;$('#tabs').innerHTML=[['today','Today']].concat(MODS.filter(function(x){return mods[x[0]]!==false})).concat([['set','Settings']]).map(function(x){return'<button class="tab" role="tab" data-v="'+x[0]+'" aria-selected="'+(x[0]==='flex')+'">'+x[1]+(x[0]==='inbox'&&S.plan.inbox.length?' ('+S.plan.inbox.length+')':'')+'</button>'}).join('');$('#view').innerHTML=flexV();applyPrefs();var root=document.documentElement;root.style.setProperty('--accent',root.dataset.theme==='dark'?'#8ab4f8':'#1a73e8');return}renderBeforeFlex()};
 /* ===== End Flex Plans ===== */
 
+/* ===== v-next: grouped navigation, backup safety, setup, Up next, weekly review, calendar export ===== */
+(function(){
+var GROUPS=[['g-today','Today',['today','focus','hub','smart']],['g-plan','Plan',['cal','plan','up']],['g-tasks','Tasks',['tasks','flex','inbox']],['g-grow','Grow',['dash','hab','goals','proj']],['g-review','Review',['review','stats','ana','out']]];
+var ICONS={'g-today':'<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>','g-plan':'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>','g-tasks':'<path d="M4 6l2 2 3-3M4 17l2 2 3-3M12 7h8M12 18h8"/>','g-grow':'<path d="M4 20V11M10 20V5M16 20v-6M2 20h20"/>','g-review':'<path d="M4 12a8 8 0 1 0 3-6.2M4 3v4h4M12 8v5l3 2"/>'};
+var svg=function(p){return'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>'};
+var lsGet=function(k){try{return localStorage.getItem(k)}catch(e){return null}},lsSet=function(k,v){try{localStorage.setItem(k,v)}catch(e){}};
+MODS.push(['review','Weekly review']);
+S.rvw=ws(new Date());S.rvSel={};S.vnClassic=lsGet('ph-today-view')==='classic';S.vnRate={};
+
+var st=document.createElement('style');st.textContent=[
+'#tabs{display:none!important}',
+'#gnav{display:flex;gap:4px;margin-top:10px}#gnav button,#subnav button{font:inherit;cursor:pointer;border:0;background:transparent;color:var(--mu);border-radius:8px;font-weight:600;white-space:nowrap}',
+'#gnav button{padding:7px 16px;display:flex;align-items:center;gap:7px}#gnav button[aria-current=true]{background:var(--accent,#1a73e8);color:var(--bg)}',
+'#subnav{display:flex;gap:4px;overflow-x:auto;margin:12px 0 4px;scrollbar-width:none}#subnav button{padding:5px 12px;font-size:13px;border:1px solid var(--ln);border-radius:99px}#subnav button[aria-current=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}',
+'#vnFab{display:none}.vn-hide{display:none!important}',
+'.vn-li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--ln)}.vn-li .t{flex:1;min-width:0;overflow-wrap:anywhere}.vn-li .h{width:46px;flex:0 0 46px;font-variant-numeric:tabular-nums}.vn-li.d .t{opacity:.5;text-decoration:line-through}.vn-li .ck{width:30px;height:30px;flex:0 0 30px}',
+'.vn-li input[type=checkbox]{width:20px!important;height:20px;min-height:0;flex:0 0 20px;margin:0}',
+'.vn-warn{border:1px solid var(--accent,#1a73e8)!important;margin-bottom:12px}',
+'#vnSetup{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;display:grid;place-items:center;padding:16px;overflow:auto}#vnSetup .card{width:min(440px,100%);background:var(--sf)}#vnSetup label{display:block;margin:8px 0}#vnSetup input:not([type=checkbox]){width:100%}',
+'@media(max-width:700px){body{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))!important}',
+'#gnav{position:fixed;left:0;right:0;bottom:0;margin:0;z-index:30;background:var(--sf);border-top:1px solid var(--ln);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px))}#gnav button{flex:1;flex-direction:column;gap:2px;padding:4px 0;font-size:11px}#gnav button[aria-current=true]{background:transparent;color:var(--accent,#1a73e8)}',
+'header form[data-form=cap]{display:none!important}body.vn-cap header form[data-form=cap]{display:flex!important}',
+'header .brand-caption,header #pill,header #clock{display:none}#sq{flex:1 1 100px!important;min-width:0}',
+'#vnFab{display:grid;place-items:center;position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom,0px));width:52px;height:52px;border-radius:99px;border:0;background:var(--accent,#1a73e8);color:var(--bg);font-size:28px;z-index:31;box-shadow:0 6px 18px rgba(0,0,0,.3);cursor:pointer}',
+'#toast{bottom:140px!important}#fzmini{bottom:calc(76px + env(safe-area-inset-bottom,0px))!important;right:80px!important}}',
+'@media print{#gnav,#subnav,#vnFab,#vnSetup{display:none!important}}'].join('');document.head.appendChild(st);
+
+var header=document.querySelector('header'),gnav=document.createElement('nav'),sub=document.createElement('nav'),fab=document.createElement('button'),gear=document.createElement('button');
+gnav.id='gnav';gnav.setAttribute('aria-label','Sections');sub.id='subnav';sub.setAttribute('aria-label','Section pages');
+header.appendChild(gnav);$('#view').parentNode.insertBefore(sub,$('#view'));
+/* The bottom bar must not live inside the blurred header on phones, or position:fixed is trapped there. */
+var mq=matchMedia('(max-width:700px)'),place=function(){(mq.matches?document.body:header).appendChild(gnav)};place();mq.addEventListener('change',place);
+gear.className='btn icon';gear.type='button';gear.title='Settings';gear.setAttribute('aria-label','Settings');gear.dataset.a='vnGo';gear.dataset.g='set';gear.innerHTML=svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>');
+$('#themeToggle').parentNode.insertBefore(gear,$('#themeToggle'));
+fab.id='vnFab';fab.type='button';fab.textContent='+';fab.setAttribute('aria-label','Quick add');fab.dataset.a='vnFab';document.body.appendChild(fab);
+
+function names(){var n={today:'Today',set:'Settings'};MODS.forEach(function(m){n[m[0]]=m[1]});n.hub='Hub';n.smart='Smart';n.dash='Overview';n.review='Week';return n}
+function nav(){var m=S.plan.set.mods,v=S.view==='week'?'cal':S.view,n=names(),on=function(x){return x==='today'||m[x]!==false},cur=GROUPS.filter(function(g){return g[2].indexOf(v)>=0})[0];
+gnav.innerHTML=GROUPS.map(function(g){var f=g[2].filter(on)[0];if(!f)return'';return'<button type="button" data-a="vnGo" data-g="'+f+'" aria-current="'+(g===cur)+'">'+svg(ICONS[g[0]])+'<span>'+g[1]+'</span></button>'}).join('');
+sub.innerHTML=cur&&!S.q?cur[2].filter(on).map(function(x){return'<button type="button" data-a="vnGo" data-g="'+x+'" aria-current="'+(x===v)+'">'+n[x]+(x==='inbox'&&S.plan.inbox.length?' ('+S.plan.inbox.length+')':'')+'</button>'}).join(''):'';
+var c=sub.querySelector('[aria-current=true]');if(c)sub.scrollLeft=Math.max(0,c.offsetLeft-sub.offsetLeft-60)}
+var renderPrev=render;render=function(){ensureP();if(S.view==='review'&&!S.q&&S.plan.set.mods.review!==false){var y=scrollY;$('#view').innerHTML=reviewV();applyPrefs();scrollTo(0,y)}else{if(S.view==='review'&&!S.q)S.view='today';renderPrev();if(S.view==='set'&&!S.q)$('#view').insertAdjacentHTML('beforeend',dataCard());if(S.view==='up'&&!S.q)$('#view').insertAdjacentHTML('beforeend',icsCard())}nav()};
+
+/* ---- backup safety ---- */
+function hasData(){var p=S.plan;return['events','tasks','inbox','habits','goals','projects','flex'].some(function(k){return(p[k]||[]).length})||Object.keys(p.schedule||{}).some(function(i){return(p.schedule[i]||[]).length})||Object.keys(S.days).some(function(k){var d=S.days[k];return d.note||d.tasks.length||Object.keys(d.done).length||Object.keys(d.rt).length})||!!(p.hub&&((p.hub.journal||[]).length||(p.hub.pages||[]).length))||!!(p.focus&&(p.focus.sessions||[]).length)}
+function backupJSON(){var o={};Object.keys(S.days).forEach(function(k){o[k]=S.days[k]});return JSON.stringify({version:2,plan:S.plan,days:o})}
+function marked(){lsSet('ph-backup-at',String(Date.now()))}
+var dl0=A.dljson;A.dljson=function(e){dl0(e);marked();render()};
+var pre0=A.presetDownload;if(pre0)A.presetDownload=function(e){pre0(e);marked()};
+var FH=null,FHstate='off',wt=null,writing=false,again=false,canFile=!!(window.showSaveFilePicker&&window.indexedDB);
+function idb(mode,fn){return new Promise(function(res,rej){var r=indexedDB.open('ph-backup',1);r.onupgradeneeded=function(){r.result.createObjectStore('h')};r.onerror=function(){rej(r.error)};r.onsuccess=function(){var t=r.result.transaction('h',mode),q=fn(t.objectStore('h'));t.oncomplete=function(){res(q.result);r.result.close()};t.onerror=function(){rej(t.error)}}})}
+async function writeFile(){if(!FH||FHstate!=='on'||!hasData())return;if(writing){again=true;return}writing=true;try{var w=await FH.createWritable();await w.write(backupJSON());await w.close();marked()}catch(e){FHstate='paused';toast('Auto backup paused — reconnect it in Settings')}writing=false;if(again){again=false;writeFile()}}
+var save0=saveL;saveL=function(){save0();if(FH){clearTimeout(wt);wt=setTimeout(writeFile,2000)}};
+if(canFile)idb('readonly',function(s){return s.get('file')}).then(async function(h){if(!h)return;FH=h;FHstate=(await h.queryPermission({mode:'readwrite'}))==='granted'?'on':'paused';render()}).catch(function(){});
+function fileCtl(){if(!canFile)return'<p class="mu">Automatic file backup is not supported in this browser (it works in desktop Chrome and Edge). Use the download button regularly.</p>';
+if(FHstate==='on')return'<p>Auto backup is <b>on</b> → '+esc(FH.name)+'</p><button class="btn sm" data-a="vnFileOff">Turn off</button>';
+if(FHstate==='paused')return'<p>Auto backup to <b>'+esc(FH.name)+'</b> is paused.</p><button class="btn sm p" data-a="vnFileResume">Reconnect</button> <button class="btn sm" data-a="vnFileOff">Turn off</button>';
+return'<button class="btn sm" data-a="vnFileOn">Choose auto-backup file</button><p class="mu">Every change is also written to that file. Pick a new file name so an older backup is not overwritten.</p>'}
+function lastTxt(){var t=+lsGet('ph-backup-at');return t?fd(new Date(t)):'never'}
+function dataCard(){return'<div class="card" style="margin-top:14px"><h3>Data safety</h3><p class="mu">Your data lives only in this browser. Last backup: '+lastTxt()+'</p><p><button class="btn p sm" data-a="dljson">Download backup</button> <button class="btn sm" data-a="imp">Restore from file</button></p>'+fileCtl()+'</div>'+icsCard()+'<p style="margin-top:14px"><button class="btn sm" data-a="vnSetup">Run setup guide</button></p>'}
+function banner(){if(!hasData())return'';if(FHstate==='paused')return'<div class="card vn-warn"><b>Auto backup is paused.</b> <button class="btn sm p" data-a="vnFileResume">Reconnect</button></div>';
+if(FHstate==='on')return'';var t=+lsGet('ph-backup-at'),sn=+lsGet('ph-backup-snooze');if((t&&Date.now()-t<7*864e5)||Date.now()<sn)return'';
+return'<div class="card vn-warn"><b>Back up your data</b><p class="mu">Last backup: '+lastTxt()+'. Clearing browser data would erase your planner.</p><button class="btn sm p" data-a="dljson">Download backup</button> <button class="btn sm" data-a="vnSnooze">Remind me in 3 days</button></div>'}
+
+/* ---- Up next: one list for the day ---- */
+function hm(v){var m=/^(\d\d):(\d\d)$/.exec(v||'');return m?+m[1]*60+ +m[2]:null}
+function items(k){var d=pk(k),tk=dk(new Date()),dy=S.days[k]||nd(),L=[];
+sch(wi(d)).forEach(function(b){L.push({m:b.s,t:b.t,kind:CATS[b.c]||'Activity',done:dy.done[b.id]===1,skip:dy.done[b.id]===2,a:'done',id:b.id,block:1})});
+occ(k).forEach(function(e){if(e.task)return;L.push({m:hm(e.startAt),t:e.title,kind:recurrenceOf(e)||e.routine?'Routine':e.type||'Event',done:!!e.done,a:'evdone',id:e.id,date:k})});
+(typeof flOn==='function'?flOn(k):[]).forEach(function(f){L.push({m:flMin(f),t:f.t,kind:'Flexible',done:flDone(f,k),a:'fldone',id:f.id,d:k})});
+S.plan.habits.filter(function(h){return h.st==='active'&&sched(h,d)}).forEach(function(h){L.push({m:hm(h.rem),t:h.n,kind:'Habit',done:h.log[k]===1,a:'hlog',id:h.id,d:k})});
+dy.tasks.forEach(function(t){L.push({m:null,t:t.t,kind:'Extra task',done:!!t.d,a:'tdone',id:t.id})});
+S.plan.tasks.forEach(function(t){if(t.st==='Cancelled')return;var late=k===tk&&t.st!=='Completed'&&((t.due&&t.due<k)||(t.day&&t.day<k));if(t.day===k||t.due===k||late)L.push({m:null,t:t.t,kind:late?'Overdue':t.due===k?'Due':'Task',done:t.st==='Completed',a:'vnTask',id:t.id})});
+return L.sort(function(a,b){return(a.done||a.skip)-(b.done||b.skip)||(a.m==null?1e4:a.m)-(b.m==null?1e4:b.m)})}
+function row(x){var at=' data-id="'+esc(x.id)+'"'+(x.date?' data-date="'+x.date+'"':'')+(x.d?' data-d="'+x.d+'"':'');
+return'<div class="vn-li'+(x.done||x.skip?' d':'')+'"><span class="h mu">'+(x.m==null?'—':tm(x.m))+'</span><span class="t">'+esc(x.t)+' <span class="chip">'+esc(x.kind)+'</span></span>'+(x.block?'<button class="sk" data-a="skip"'+at+' title="Skip" aria-label="Skip">⊘</button>':'')+'<button class="ck" data-a="'+x.a+'"'+at+' aria-pressed="'+x.done+'" aria-label="Mark complete">'+(x.done?'✓':'')+'</button></div>'}
+var today0=today;today=function(){var h=today0(),k=dk(S.date),tk=dk(new Date()),L=items(k),n=L.filter(function(x){return x.done}).length,dy=gd(k),classic=S.vnClassic;
+var sw='<div class="f" style="gap:6px"><button class="btn sm'+(classic?'':' p')+'" data-a="vnView" data-v="all" style="flex:0 0 auto">Up next</button><button class="btn sm'+(classic?' p':'')+'" data-a="vnView" data-v="classic" style="flex:0 0 auto">Timetable</button></div>';
+var card='<div class="card"><div class="f" style="align-items:center;justify-content:space-between"><h3 style="flex:0 0 auto">Up next</h3><span class="mu" style="flex:0 0 auto">'+n+' / '+L.length+' done</span></div>'+(L.length?L.map(row).join(''):'<p class="mu">Nothing for this day yet.</p><button class="btn sm p" data-a="vnGo" data-g="plan">Open Schedule</button>')+'<form class="f" data-form="task" style="margin-top:10px"><input id="ti" placeholder="Add a task for this day" autocomplete="off"><button class="btn p">Add</button></form></div>';
+var mark='<div class="card"><div class="f" style="align-items:center"><span><b>';
+h=h.replace(mark,function(){return sw+(classic?'':card)+'<div class="card'+(classic?'':' vn-hide')+'"><div class="f" style="align-items:center"><span><b>'});
+if(!classic){['flex','habits','extra'].forEach(function(c){h=h.replace('<div class="card" data-c="'+c+'">','<div class="card vn-hide" data-c="'+c+'">')});h=h.replace('<form class="f" data-form="task" style="margin:8px 0"><input id="ti"','<form class="f" data-form="task" style="margin:8px 0"><input');
+if(L.length)h=h.replace(/<h2>(\d+ of \d+ activities complete|No activities scheduled)<\/h2>/,'<h2>'+n+' of '+L.length+' done today</h2>').replace(/(done today<\/h2><div class="bar"><i style="width:)\d+%/,'$1'+Math.round(n/L.length*100)+'%')}
+var filled=Object.keys(dy.rt).length||dy.report.good||dy.report.improve,open=S.vnRate[k]||filled||k<tk||(k===tk&&new Date().getHours()>=17);
+if(!open)h=h.replace('<div class="card" data-c="rate">','<div class="card" data-c="rate"><h3>Day review</h3><p class="mu">Opens in the evening.</p><button class="btn sm" data-a="vnRate">Review now</button></div><div class="card vn-hide" data-c="rate">');
+return banner()+h};
+
+/* ---- weekly review ---- */
+function weekData(){var a=S.rvw,end=dk(addD(a,6)),tk=dk(new Date()),o={blocks:0,bd:0,hab:0,habd:0,fl:0,fld:0,done:0,open:[]};
+for(var i=0;i<7;i++){var d=addD(a,i),k=dk(d),dy=S.days[k]||nd();
+if(k<=tk){sch(wi(d)).forEach(function(b){o.blocks++;if(dy.done[b.id]===1)o.bd++});S.plan.habits.forEach(function(h){if(h.st==='active'&&sched(h,d)&&k>=(h.cr||'')){o.hab++;if(h.log[k]===1)o.habd++}});if(typeof flOn==='function')flOn(k).forEach(function(f){o.fl++;if(flDone(f,k))o.fld++})}
+dy.tasks.forEach(function(t){if(t.d)o.done++;else o.open.push({key:'x|'+k+'|'+t.id,t:t.t,when:k})})}
+var from=dk(a);S.plan.tasks.forEach(function(t){if(t.st==='Cancelled')return;var w=t.day||t.due;if(!w||w<from||w>end)return;if(t.st==='Completed')o.done++;else o.open.push({key:'t|'+t.id,t:t.t,when:w})});
+return o}
+function pct(a,b){return b?Math.round(a/b*100)+'%':'–'}
+function reviewV(){var o=weekData(),kp=function(v,l){return'<div class="card"><b>'+v+'</b><span class="mu">'+l+'</span></div>'};
+return'<div class="f" style="align-items:center;margin-bottom:12px"><button class="btn" data-a="vnRw" data-n="-7" style="flex:0 0 auto">←</button><button class="btn" data-a="vnRw" data-n="7" style="flex:0 0 auto">→</button><h2 style="flex:1 1 200px">'+fd(S.rvw)+' – '+fd(addD(S.rvw,6))+'</h2></div><div class="kp">'+kp(o.done,'tasks completed')+kp(pct(o.bd,o.blocks),o.bd+' of '+o.blocks+' timetable blocks')+kp(pct(o.habd,o.hab),o.habd+' of '+o.hab+' habit check-ins')+kp(pct(o.fld,o.fl),o.fld+' of '+o.fl+' flexible tasks')+'</div>'+
+'<div class="card" style="margin-top:14px"><h3>Still open ('+o.open.length+')</h3>'+(o.open.length?o.open.map(function(x){return'<label class="vn-li"><input type="checkbox" data-vnsel="'+esc(x.key)+'"'+(S.rvSel[x.key]===false?'':' checked')+'><span class="t">'+esc(x.t)+'</span><span class="mu">'+fd(pk(x.when))+'</span></label>'}).join('')+'<button class="btn p" style="margin-top:10px" data-a="vnMove">Move selected to the following week</button>':'<p class="mu">Nothing left over.</p>')+'</div>'}
+
+/* ---- calendar (.ics) export ---- */
+function icsCard(){return'<div class="card" style="margin-top:14px"><h3>Calendar export</h3><p class="mu">Creates an .ics file for Google, Apple or Outlook Calendar, with reminders that work while this site is closed. Covers events and routines for the next 6 months, and open tasks with a due date. It is a one-time copy: export again after changes.</p><label class="mu" style="display:block;margin-bottom:8px"><input type="checkbox" id="vnIcsW"> Also include the weekly timetable</label><button class="btn p sm" data-a="vnIcs">Download .ics</button></div>'}
+function icsEsc(s){return String(s).replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/([,;])/g,'\\$1')}
+function fold(l){var out='',n=0;Array.from(l).forEach(function(c){var b=new TextEncoder().encode(c).length;if(n+b>74){out+='\r\n ';n=1}out+=c;n+=b});return out}
+function buildIcs(withWeek){var L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Futureium//Planner//EN','CALSCALE:GREGORIAN'],count=0,stamp=new Date().toISOString().replace(/[-:]|\.\d+/g,''),ymd=function(k){return k.replace(/-/g,'')},
+at=function(k,m){var d=pk(k);if(m>=1440){d=addD(d,1);m-=1440}return ymd(dk(d))+'T'+pad(Math.floor(m/60))+pad(m%60)+'00'},
+add=function(uidv,title,k,s,e,rule){L.push('BEGIN:VEVENT','UID:'+uidv+'@futureium','DTSTAMP:'+stamp);if(s==null)L.push('DTSTART;VALUE=DATE:'+ymd(k),'DTEND;VALUE=DATE:'+ymd(dk(addD(pk(k),1))));else L.push('DTSTART:'+at(k,s),'DTEND:'+at(k,e!=null&&e>s?e:s+30));if(rule)L.push(rule);L.push('SUMMARY:'+icsEsc(title),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(title),'TRIGGER:'+(s==null?'-PT15H':'-PT10M'),'END:VALARM','END:VEVENT');count++},
+t0=sod(new Date()),tk=dk(t0);
+for(var i=0;i<183;i++){var k=dk(addD(t0,i));occ(k).forEach(function(e){if(!e.task&&!e.done)add(e.id+'-'+k,e.title,k,hm(e.startAt),hm(e.endAt))})}
+(S.plan.events||[]).forEach(function(e){if(!recurrenceOf(e)&&!e.done&&e.date>dk(addD(t0,182)))add(e.id+'-'+e.date,e.title,e.date,hm(e.startAt),hm(e.endAt))});
+S.plan.tasks.forEach(function(t){if(t.due&&t.due>=tk&&t.st!=='Completed'&&t.st!=='Cancelled')add(t.id+'-due','Due: '+t.t,t.due,null,null)});
+if(withWeek)for(var j=0;j<7;j++){var d=addD(t0,j);sch(wi(d)).forEach(function(b){add(b.id+'-w'+d.getDay(),b.t,dk(d),b.s,b.e,'RRULE:FREQ=WEEKLY;COUNT=26')})}
+L.push('END:VCALENDAR');return{text:L.map(fold).join('\r\n')+'\r\n',count:count}}
+
+/* ---- first-run setup ---- */
+var step=0,box=null;
+function setupClose(){if(box){box.remove();box=null}lsSet('ph-onboarded','1');render()}
+function setupDraw(){var s=S.plan.set,days=[0,1,2,3,4,5,6].map(function(j){var i=(j+2+((s.fw+6)%7))%7;return i});
+var body=step===0?'<h3>Your day</h3><label>Day starts<input type="time" id="vnA" value="'+tm(s.ds)+'"></label><label>Day ends<input type="time" id="vnB" value="'+tm(s.de)+'"></label>':
+step===1?'<h3>First activity</h3><p class="mu">Optional — leave the name empty to skip.</p><label>Name<input id="vnN" autocomplete="off"></label><label>Start<input type="time" id="vnS"></label><label>End<input type="time" id="vnE"></label><div class="f" style="gap:8px">'+WD.map(function(w,i){return'<label class="mu" style="flex:0 0 auto"><input type="checkbox" class="vnD" value="'+i+'"> '+w.slice(0,3)+'</label>'}).join('')+'</div>':
+'<h3>First habit</h3><p class="mu">Optional — leave empty to skip.</p><label>Habit<input id="vnH" autocomplete="off"></label>';
+box.innerHTML='<div class="card" role="dialog" aria-modal="true" aria-label="Setup"><span class="mu">Step '+(step+1)+' of 3</span>'+body+'<div class="f" style="margin-top:14px;justify-content:space-between"><button class="btn" data-a="vnSkip" style="flex:0 0 auto">Skip setup</button><button class="btn p" data-a="vnNext" style="flex:0 0 auto">'+(step===2?'Finish':'Next')+'</button></div></div>';var f=box.querySelector('input');if(f)f.focus()}
+function setupOpen(){step=0;if(!box){box=document.createElement('div');box.id='vnSetup';document.body.appendChild(box)}setupDraw()}
+
+Object.assign(A,{
+vnGo:function(e){S.view=e.dataset.g;S.q='';$('#sq').value='';render();scrollTo(0,0)},
+vnFab:function(){var on=document.body.classList.toggle('vn-cap');if(on){scrollTo(0,0);$('#cap').focus()}},
+vnView:function(e){S.vnClassic=e.dataset.v==='classic';lsSet('ph-today-view',e.dataset.v);render()},
+vnRate:function(){S.vnRate[dk(S.date)]=true;render()},
+vnTask:function(e){var t=fnd(e.dataset.id);if(!t)return;t.st=t.st==='Completed'?'Pending':'Completed';touchP();render()},
+vnSnooze:function(){lsSet('ph-backup-snooze',String(Date.now()+3*864e5));render()},
+vnFileOn:async function(){try{var h=await window.showSaveFilePicker({suggestedName:'futureium-auto-backup.json',types:[{description:'JSON backup',accept:{'application/json':['.json']}}]});FH=h;FHstate='on';await idb('readwrite',function(s){return s.put(h,'file')});await writeFile();toast(hasData()?'Auto backup is on':'Auto backup is on — the file is written once you add data');render()}catch(e){if(e.name!=='AbortError')toast('Could not set up auto backup')}},
+vnFileResume:async function(){try{if(FH&&(await FH.requestPermission({mode:'readwrite'}))==='granted'){FHstate='on';await writeFile();render()}}catch(e){toast('Could not reconnect')}},
+vnFileOff:async function(){FH=null;FHstate='off';try{await idb('readwrite',function(s){return s.delete('file')})}catch(e){}render()},
+vnRw:function(e){S.rvw=addD(S.rvw,+e.dataset.n);S.rvSel={};render()},
+vnMove:function(){var n=0;weekData().open.forEach(function(x){if(S.rvSel[x.key]===false)return;var p=x.key.split('|'),nk=dk(addD(pk(x.when),7));
+if(p[0]==='x'){var from=gd(p[1]),i=from.tasks.findIndex(function(t){return t.id===p[2]});if(i<0)return;gd(nk).tasks.push(from.tasks.splice(i,1)[0]);touchD(p[1]);touchD(nk)}
+else{var t=fnd(p[1]);if(!t)return;t.day=nk;if(t.due&&t.due<nk)t.due=nk;touchP()}n++});S.rvSel={};toast(n?n+' moved':'Nothing selected');render()},
+vnIcs:function(){var w=$('#vnIcsW'),r=buildIcs(w&&w.checked);if(!r.count){toast('Nothing to export yet');return}var u=URL.createObjectURL(new Blob([r.text],{type:'text/calendar;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='futureium.ics';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},1500);toast(r.count+' entries exported')},
+vnSetup:setupOpen,vnSkip:setupClose,
+vnNext:function(){if(step===0){var a=hm($('#vnA').value),b=hm($('#vnB').value);if(a!=null&&b!=null){if(b<=a){toast('Day end must be after day start');return}S.plan.set.ds=a;S.plan.set.de=b;touchP()}}
+else if(step===1){var n=$('#vnN').value.trim();if(n){var s=hm($('#vnS').value),e=hm($('#vnE').value),D=[].map.call(box.querySelectorAll('.vnD:checked'),function(c){return+c.value});if(s==null||e==null||e<=s){toast('Set a start time and a later end time');return}if(!D.length){toast('Pick at least one day');return}ensS();D.forEach(function(i){S.plan.schedule[i]=sch(i).concat([{id:uid(),s:s,e:e,t:n,c:'free'}])});touchP()}}
+else{var h=$('#vnH').value.trim();if(h)S.plan.habits.push({id:uid(),n:h,cat:'Other',goal:'daily',wk:3,days:[0,1,2,3,4,5,6],rem:'',st:'active',log:{},cr:dk(new Date())});touchP();setupClose();return}step++;setupDraw()}});
+document.addEventListener('change',function(e){var k=e.target.dataset&&e.target.dataset.vnsel;if(k)S.rvSel[k]=e.target.checked});
+document.addEventListener('submit',function(e){if(e.target.dataset.form==='cap')document.body.classList.remove('vn-cap')});
+setTimeout(function(){if(!lsGet('ph-onboarded')&&!hasData())setupOpen()},400);
+})();
+/* ===== end v-next ===== */
+
 boot()})();
 
 </script><script>if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0)navigator.serviceWorker.register('sw.js').catch(function(){});</script></body></html>
